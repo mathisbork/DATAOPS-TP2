@@ -1,0 +1,55 @@
+name: DataOps CI/CD Pipeline
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: ['main']
+
+jobs:
+  etl-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8
+        env:
+          MYSQL_ROOT_PASSWORD: passpass
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3307
+      DB_USER: root
+      DB_PASSWORD: passpass
+      DB_NAME: db_clean
+
+    steps:
+      - name: Récupération du code source
+        uses: actions/checkout@v4
+
+      - name: Configuration de Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Installation des dépendances
+        run: npm ci
+
+      - name: Initialisation des bases db_raw et db_clean
+        env:
+          MYSQL_PWD: ${{ env.DB_PASSWORD }}
+        run: mysql --protocol=tcp -h $DB_HOST -P $DB_PORT -u $DB_USER < init.sql
+
+      - name: Exécution du script ETL
+        run: node etl.js
+
+      - name: Exécution des tests de qualité Jest
+        run: npm test
